@@ -14,318 +14,655 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-/* Layout idea: the scanned strip is the page; the source frame and controls sit under it like a tool tray. Single dark theme by choice: it is a viewing surface for pictures. */
-:root{--ink:#0d0f12;--panel:#171a1f;--line:#2b3038;--text:#e9e5db;--muted:#8d919a;--slit:#ff5a36;
+/* Layout idea: the live view is the whole page. Everything else is one line of help, one slider, one round button and two switches, all in thumb reach. */
+:root{--ink:#0d0f12;--panel:#171a1f;--raised:#2b3038;--text:#e9e5db;--muted:#9a9ea7;--slit:#ff5a36;
 --display:"Bricolage Grotesque",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-html,body{margin:0;background:var(--ink);color:var(--text)}
-body{font:400 14px/1.5 var(--mono);padding:calc(20px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));max-width:760px;margin:0 auto}
-button,select,input,label{font:inherit;color:inherit}
-:focus-visible{outline:2px solid var(--slit);outline-offset:2px}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+html,body{margin:0;height:100%;background:var(--ink);color:var(--text);overscroll-behavior:none}
+body{position:fixed;inset:0;display:grid;grid-template-rows:minmax(0,1fr) auto;font:400 14px/1.45 var(--mono);
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}
+button{touch-action:manipulation;cursor:pointer}
+:focus-visible{outline:2px solid var(--text);outline-offset:3px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+#stage{position:relative;overflow:hidden;min-width:0}
+#vid{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#view{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;background:var(--ink)}
+#view:focus-visible{outline-offset:-3px}
+#result{position:absolute;inset:0;background:var(--ink);overflow:auto;-webkit-overflow-scrolling:touch;display:flex}
+#result img{display:block;margin:auto;-webkit-touch-callout:default}
+#result.h img{height:100%;width:auto;max-width:none}
+#result.v img{width:min(100%,640px);height:auto}
+#result.fit img{max-width:100%;max-height:100%}
+
+#start{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:12px;
+  padding:24px 20px calc(28px + env(safe-area-inset-bottom));background:linear-gradient(transparent 25%,rgba(13,15,18,.94) 68%)}
+#start>*{width:100%;max-width:420px;margin-inline:auto}
+#start h1{font:700 38px/1 var(--display);letter-spacing:-.02em;margin-block:0;text-wrap:balance}
+#start p{margin-block:0;color:var(--muted)}
+#startMsg:empty{display:none}
+#start #startMsg{color:var(--text)}
+.btn{min-height:52px;border:0;border-radius:26px;background:var(--raised);font-weight:500}
+.btn.primary{background:var(--slit);color:#160603;margin-top:8px}
+
+#tray{width:100%;max-width:420px;margin:0 auto;padding:10px 16px calc(12px + env(safe-area-inset-bottom));display:grid;gap:8px}
+body[data-state=start] #tray{display:none}
+#hint{margin:0;min-height:2.9em;display:grid;place-items:center;text-align:center;color:var(--muted);font-size:13px;text-wrap:balance}
+#dial{display:flex;align-items:center;gap:12px;height:32px;color:var(--muted);font-size:13px}
+#dial input{flex:1;min-width:0;margin:0;height:32px;accent-color:var(--slit)}
+#dial.off{visibility:hidden}
+#keys{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;justify-items:center}
+.key{display:grid;justify-items:center;gap:4px;min-width:76px;min-height:60px;align-content:center;padding:0;border:0;border-radius:12px;background:none;font-size:12px;color:var(--text)}
+.key svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.key.off{visibility:hidden}
+#main{min-width:84px;font-weight:500}
+#main .ring{width:64px;height:64px;border-radius:50%;border:3px solid var(--text);display:grid;place-items:center}
+#main .dot{width:50px;height:50px;border-radius:50%;background:var(--slit);display:grid;place-items:center;color:#160603;transition:border-radius .15s,width .15s,height .15s}
+#main[data-act=stop] .dot{width:26px;height:26px;border-radius:6px}
+#main svg{stroke-width:2.4}
+button:disabled{opacity:.35;cursor:default}
+#picks{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+body:not([data-state=ready]) #picks{visibility:hidden}
+.seg{display:grid;grid-template-columns:1fr 1fr;margin:0;padding:3px;border:0;border-radius:23px;background:var(--panel);min-width:0}
+.seg label{position:relative;display:grid;place-items:center;min-height:40px;border-radius:20px;color:var(--muted);cursor:pointer;touch-action:manipulation}
+.seg input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.seg label:has(:checked){background:var(--raised);color:var(--text);font-weight:500}
+.seg label:has(:focus-visible){outline:2px solid var(--text);outline-offset:1px}
+@media (orientation:landscape) and (max-height:520px){
+  body{grid-template-rows:none;grid-template-columns:minmax(0,1fr) 264px}
+  body[data-state=start]{grid-template-columns:1fr}
+  #tray{align-content:center;padding-block:8px calc(8px + env(safe-area-inset-bottom))}
+  #start{background:linear-gradient(transparent,rgba(13,15,18,.94) 50%)}
+  #start h1{font-size:28px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
-<body>
+<body data-state="start">
 
-<style>
-header{display:flex;flex-direction:column;gap:6px;margin-bottom:16px}
-h1{font:700 30px/1.05 var(--display);margin:0;letter-spacing:-.01em;text-wrap:balance}
-header p{margin:0;color:var(--muted);max-width:60ch}
-</style>
-<header>
-  <h1>Slit-scan painter</h1>
-  <p>One thin line from every moment of a clip, laid side by side. Things that move past the slit get painted; things that stand still become stripes.</p>
-</header>
+<main id="stage">
+  <video id="vid" muted playsinline aria-hidden="true"></video>
+  <canvas id="view" tabindex="0" role="img" aria-label="Live view"></canvas>
+  <div id="result" hidden><img id="pic" alt="Finished picture"></div>
+  <section id="start">
+    <h1>Slit-scan painter</h1>
+    <p>Scan the world one thin line at a time, or paint with it.</p>
+    <p id="startMsg" role="status"></p>
+    <button class="btn primary" id="openCam" type="button">Open camera</button>
+    <button class="btn" id="openVid" type="button">Use a video</button>
+  </section>
+</main>
 
-<style>
-#stage{background:#000;border:1px solid var(--line);border-radius:6px;height:min(50vh,400px);overflow:auto;position:relative}
-#stage.h canvas,#stage.h img{height:100%;width:auto;max-width:none;display:block}
-#stage.v canvas,#stage.v img{width:100%;height:auto;display:block}
-#status{margin:8px 0 0;color:var(--muted);min-height:3em}
-#status b{color:var(--text);font-weight:500}
-</style>
-<div id="stage" class="h" tabindex="0" aria-label="Scanned picture">
-  <canvas id="out" width="900" height="480"></canvas>
-  <img id="result" alt="Finished slit-scan picture" hidden>
-</div>
-<p id="status" role="status"><b>Example</b> made from generated shapes. Scan with the camera or choose a clip to make your own.</p>
-
-<style>
-.tray{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:6px}
-#preview{position:relative;width:120px;flex:none;align-self:flex-start;background:#000;border-radius:4px;overflow:hidden;line-height:0}
-#preview video,#preview canvas{width:100%;height:auto;display:block}
-#slitline{position:absolute;background:var(--slit);box-shadow:0 0 6px var(--slit);pointer-events:none}
-#slitline.h{top:0;bottom:0;width:2px;transform:translateX(-1px)}
-#slitline.v{left:0;right:0;height:2px;transform:translateY(-1px)}
-.controls{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:12px}
-.field{display:flex;flex-direction:column;gap:4px}
-.field span{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
-.field output{color:var(--text);font-variant-numeric:tabular-nums}
-input[type=range]{width:100%;accent-color:var(--slit);margin:0;height:28px}
-select{background:var(--ink);border:1px solid var(--line);border-radius:4px;padding:8px;width:100%}
-</style>
-<div class="tray">
-  <div id="preview">
-    <canvas id="demo" width="360" height="480"></canvas>
-    <video id="vid" muted playsinline hidden></video>
-    <div id="slitline" class="h" style="left:50%"></div>
+<div id="tray">
+  <p id="hint" role="status"></p>
+  <label id="dial"><span id="dialName">Stretch</span><input type="range" id="dialIn"></label>
+  <div id="keys">
+    <button class="key" id="left" type="button"></button>
+    <button class="key" id="main" type="button"></button>
+    <button class="key" id="right" type="button"></button>
   </div>
-  <div class="controls">
-    <label class="field"><span>Mode</span>
-      <select id="mode">
-        <option value="time">Time: every moment gets the same width</option>
-        <option value="stitch">Stitch: width follows the camera movement</option>
-      </select></label>
-    <label class="field"><span>Slit position <output id="slitOut">50%</output></span>
-      <input type="range" id="slit" min="0" max="100" value="50"></label>
-    <label class="field"><span>Picture length <output id="ppsOut">150 px per second</output></span>
-      <input type="range" id="pps" min="30" max="600" step="10" value="150"></label>
-    <label class="field"><span>Slit direction</span>
-      <select id="dir">
-        <option value="h">Upright slit, picture grows sideways</option>
-        <option value="v">Flat slit, picture grows downwards</option>
-      </select></label>
+  <div id="picks">
+    <fieldset class="seg"><legend class="sr">Make a picture by</legend>
+      <label><input type="radio" name="mode" value="scan" checked>Scan</label>
+      <label><input type="radio" name="mode" value="paint">Paint</label></fieldset>
+    <fieldset class="seg"><legend class="sr">Using</legend>
+      <label><input type="radio" name="kind" value="slit" checked>Slit</label>
+      <label><input type="radio" name="kind" value="stitch">Stitch</label></fieldset>
   </div>
 </div>
-
-<style>
-.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:4px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:500}
-.btn.primary{background:var(--slit);border-color:var(--slit);color:#160603}
-.btn:disabled{opacity:.45;cursor:default}
-.btn:focus-within{outline:2px solid var(--text);outline-offset:2px}
-.btn input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-.note{margin:14px 0 0;color:var(--muted);font-size:12px;max-width:62ch}
-</style>
-<div class="actions">
-  <button class="btn primary" id="go" type="button">Scan with camera</button>
-  <label class="btn">Choose a video<input type="file" id="pick" accept="video/*"></label>
-  <button class="btn" id="again" type="button">Scan again</button>
-  <button class="btn" id="save" type="button" disabled>Save picture</button>
-</div>
-<p class="note">Time mode smears and stretches. Stitch mode measures how far the scene moved between frames and adds exactly that much, so a steady pass in one direction joins into one flat strip. For city textures, face the wall squarely and walk along it at a steady distance with the slit in the middle; for the ground, point the phone straight down and use the flat slit. Drag the slit position while it scans to bend the picture.</p>
+<input class="sr" type="file" id="pick" accept="video/*" tabindex="-1" aria-hidden="true">
 
 <script>
 (function(){
 const $=id=>document.getElementById(id);
-const stage=$('stage'),out=$('out'),ctx=out.getContext('2d'),result=$('result'),statusEl=$('status');
-const vid=$('vid'),demo=$('demo'),dctx=demo.getContext('2d'),slitline=$('slitline');
-const MAX_LEN=12000,MAX_CROSS=1080,DEMO_DUR=6;
-let src=null,run=null,runId=0,lastBlob=null,resultUrl=null,vidUrl=null,stream=null,wake=null;
+const stage=$('stage'),view=$('view'),vc=view.getContext('2d'),vid=$('vid'),result=$('result'),pic=$('pic');
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+const drop=c=>{if(c)c.width=c.height=0}; /* phones free canvas memory late unless it is shrunk */
+const INK='#0d0f12',CORAL='#ff5a36';
+const MAX_LEN=12000,MAX_CROSS=1080,MAX_AREA=13e6;
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 
-function say(html){statusEl.innerHTML=html}
-function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+let state='start',mode='scan',kind='slit',src=null;
+let SW=1,SH=1,D=1;                       /* stage size in css px, and screen density */
+const dials={scan:{name:'Stretch',min:30,max:600,step:10,value:150},paint:{name:'Brush',min:20,max:240,step:2,value:90}};
 
-/* ---------- sources ---------- */
+/* ---------- where the picture comes from ---------- */
+const demoCv=mk(360,480),dctx=demoCv.getContext('2d');
+const demo={el:demoCv,w:360,h:480,kind:'demo'};
+const cam={el:vid,kind:'cam',get w(){return vid.videoWidth},get h(){return vid.videoHeight}};
+const clip={el:vid,kind:'clip',get w(){return vid.videoWidth},get h(){return vid.videoHeight}};
+let stream=null,wake=null,vidUrl=null,fresh=false,watch=0,opening=false,wanted=0;
+
 function drawDemo(t){
   const w=360,h=480,c=dctx,cols=['#ff5a36','#f2c14e','#3fa7d6','#e9e5db','#7bd389'];
   c.fillStyle='#10131a';c.fillRect(0,0,w,h);
   for(let i=0;i<5;i++){
-    const r=22+i*5,y=44+i*90+Math.sin(t*2+i)*14;
-    const x=((t*(60+i*45)+i*90)%(w+2*r))-r;
+    const r=22+i*5,y=44+i*90+Math.sin(t*2+i)*14,x=((t*(60+i*45)+i*90)%(w+2*r))-r;
     c.fillStyle=cols[i];c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();
   }
   c.save();c.translate(w/2,h/2);c.rotate(Math.sin(t*1.3)*0.9);
   c.fillStyle='rgba(233,229,219,.85)';c.fillRect(-4,-210,8,420);c.restore();
 }
-function drawDemoPan(t){
-  const w=360,h=480,c=dctx,cols=['#ff5a36','#f2c14e','#3fa7d6','#e9e5db','#7bd389'];
-  const off=clamp(t/DEMO_DUR,0,1)*(40*36-w);
-  c.fillStyle='#10131a';c.fillRect(0,0,w,h);
-  for(let i=0;i<40;i++){
-    const x=i*36-off;if(x<-40||x>w)continue;
-    const f=Math.abs(Math.sin(i*12.9898)*43758.5453)%1,hh=110+f*280;
-    c.fillStyle=cols[i%5];c.fillRect(x,h-hh,30,hh);
-    c.fillStyle='#10131a';for(let y=h-hh+12;y<h-14;y+=26)c.fillRect(x+6+(i%3)*5,y,8,12);
-  }
+function watchFrames(){ /* marks each new video frame, so no moment is used twice */
+  if(!vid.requestVideoFrameCallback)return;
+  const id=++watch,f=()=>{if(id!==watch)return;fresh=true;vid.requestVideoFrameCallback(f)};
+  vid.requestVideoFrameCallback(f);
 }
-const LABELS={time:'<b>Example</b> made from generated shapes. Scan with the camera or choose a clip to make your own.',
-  stitch:'<b>Example</b>: a generated street, stitched from a sideways pan. Scan with the camera or choose a clip to make your own.'};
-const demoSrc={el:demo,w:360,h:480,dur:DEMO_DUR,get label(){return LABELS[$('mode').value]},
-  t0:0,restart(){this.t0=performance.now();return Promise.resolve()},
-  time(){const t=(performance.now()-this.t0)/1000;if($('mode').value==='stitch'&&$('dir').value==='h')drawDemoPan(t);else drawDemo(t);return t},
-  ended(){return (performance.now()-this.t0)/1000>=DEMO_DUR},stop(){},
-  next(fn){requestAnimationFrame(fn)}};
-const vidSrc={el:vid,w:0,h:0,dur:0,label:'',
-  restart(){try{vid.currentTime=0}catch(e){}return vid.play()},
-  time(){return vid.currentTime},ended(){return vid.ended},stop(){vid.pause()},
-  next(fn){if(vid.requestVideoFrameCallback)vid.requestVideoFrameCallback(fn);else requestAnimationFrame(fn)}};
-const liveSrc={el:vid,w:0,h:0,dur:Infinity,live:true,label:'Live from the camera. Press <b>Stop</b> when you are done.',
-  t0:0,restart(){this.t0=performance.now();this.w=vid.videoWidth;this.h=vid.videoHeight;return Promise.resolve()},
-  time(){return (performance.now()-this.t0)/1000},ended(){return false},stop(){},
-  next(fn){if(vid.requestVideoFrameCallback)vid.requestVideoFrameCallback(fn);else requestAnimationFrame(fn)}};
-function stopCamera(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;vid.srcObject=null}if(wake){try{wake.release()}catch(e){}wake=null}}
+const seconds=()=>src.kind==='clip'?vid.currentTime:performance.now()/1000;
+async function keepAwake(){
+  try{if(navigator.wakeLock&&!wake){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>{wake=null})}}catch(e){}
+}
+function closeCamera(){
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;vid.srcObject=null}
+  if(wake){wake.release().catch(()=>{});wake=null}
+}
+function problem(text){if(state==='start')$('startMsg').textContent=text;else say(text)}
 async function openCamera(){
-  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('nocam');
-  if(!stream){
-    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
-    vid.removeAttribute('src');vid.srcObject=stream;
-  }
-  demo.hidden=true;vid.hidden=false;
-  await vid.play();
-  if(!vid.videoWidth)await new Promise(r=>vid.addEventListener('loadedmetadata',r,{once:true}));
-  try{if(navigator.wakeLock&&!wake)wake=await navigator.wakeLock.request('screen')}catch(e){}
+  if(opening)return;opening=true;const id=++wanted;
+  try{
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('nocam');
+    const got=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+    if(id!==wanted){got.getTracks().forEach(t=>t.stop());return} /* a video was picked meanwhile */
+    closeCamera();stream=got;
+    vid.pause();vid.removeAttribute('src');if(vidUrl){URL.revokeObjectURL(vidUrl);vidUrl=null}
+    vid.onloadedmetadata=vid.onerror=null;vid.srcObject=stream;
+    await vid.play();
+    if(!vid.videoWidth)await new Promise(r=>vid.addEventListener('loadedmetadata',r,{once:true}));
+    keepAwake();useSource(cam);
+  }catch(e){
+    problem(e&&e.message==='nocam'?'This browser cannot open the camera here. Open the page over https in Safari or Chrome.'
+      :'The camera could not be opened. Allow camera access for this page, then try again.');
+  }finally{opening=false}
 }
-function setGo(){$('go').textContent=run&&!run.done&&run.src.live?'Stop':'Scan with camera'}
-
-/* ---------- scanning ---------- */
-function showCanvas(){
-  result.hidden=true;out.hidden=false;
-  if(resultUrl){URL.revokeObjectURL(resultUrl);resultUrl=null}
-  lastBlob=null;$('save').disabled=true;
-}
-/* movement between frames, measured on a small grey copy in 8 bands */
-const AN=160,BANDS=8,BT=8,MAXS=40;
-const acv=document.createElement('canvas'),actx=acv.getContext('2d',{willReadFrequently:true});
-function profile(s,dir){
-  const w=dir==='h'?AN:BANDS*BT,h=dir==='h'?BANDS*BT:AN;
-  if(acv.width!==w||acv.height!==h){acv.width=w;acv.height=h}
-  actx.drawImage(s.el,0,0,s.w,s.h,0,0,w,h);
-  const d=actx.getImageData(0,0,w,h).data,p=new Float32Array(BANDS*AN);
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-    const i=(y*w+x)*4,l=d[i]*.3+d[i+1]*.59+d[i+2]*.11;
-    if(dir==='h')p[((y/BT)|0)*AN+x]+=l;else p[((x/BT)|0)*AN+y]+=l;
-  }
-  return p;
-}
-function shiftOf(a,b){ /* s such that b[x] matches a[x-s] */
-  const errs=new Float32Array(2*MAXS+1);let best=0,bestE=Infinity;
-  for(let s=-MAXS;s<=MAXS;s++){
-    let e=0,c=0;const x0=Math.max(0,s),x1=AN+Math.min(0,s);
-    for(let k=0;k<BANDS;k++){const o=k*AN;for(let x=x0;x<x1;x++){e+=Math.abs(b[o+x]-a[o+x-s]);c++}}
-    e/=c;errs[s+MAXS]=e;if(e<bestE){bestE=e;best=s}
-  }
-  if(errs[MAXS]<=bestE*1.01+.01)return 0;
-  const i=best+MAXS;
-  if(i>0&&i<2*MAXS){const den=errs[i-1]-2*errs[i]+errs[i+1];if(den>0)best+=.5*(errs[i-1]-errs[i+1])/den}
-  return best;
-}
-function start(){
-  if(!src)return;
-  if(run&&run.src)run.src.stop();
-  const id=++runId,dir=$('dir').value,pps=+$('pps').value,mode=$('mode').value;
-  const cross=dir==='h'?src.h:src.w,along=dir==='h'?src.w:src.h,K=Math.min(1,MAX_CROSS/cross);
-  const H=Math.max(1,Math.round(cross*K)),L=mode==='stitch'||src.live?MAX_LEN:clamp(Math.round(src.dur*pps),200,MAX_LEN);
-  out.width=dir==='h'?L:H;out.height=dir==='h'?H:L;
-  ctx.fillStyle='#000';ctx.fillRect(0,0,out.width,out.height);
-  stage.className=dir;stage.scrollLeft=0;stage.scrollTop=0;showCanvas();
-  run={id,src,dir,mode,K,H,L,done:false,rate:src.live?pps:L/src.dur,last:0,sign:1,found:mode!=='stitch',ref:null,base:0,scale:along/AN*K};
-  say((mode==='stitch'?'Stitching… ':'Scanning… ')+src.label);setGo();
-  src.restart().then(()=>src.next(()=>step(id))).catch(()=>{
-    say('The clip is loaded but did not start playing. Press <b>Scan again</b>.');
-  });
-}
-function strip(r,n){
-  const s=r.src,p=+$('slit').value/100,at=r.sign>0?r.last:r.L-r.last-n;
-  if(r.dir==='h'){
-    const sw=clamp(Math.round(n/r.K),1,s.w),sx=clamp(Math.round(p*s.w-sw/2),0,s.w-sw);
-    ctx.drawImage(s.el,sx,0,sw,s.h,at,0,n,r.H);
-  }else{
-    const sh=clamp(Math.round(n/r.K),1,s.h),sy=clamp(Math.round(p*s.h-sh/2),0,s.h-sh);
-    ctx.drawImage(s.el,0,sy,s.w,sh,0,at,r.H,n);
-  }
-  r.last+=n;follow(r);
-}
-function step(id){
-  if(!run||run.id!==id||run.done)return;
-  const r=run,s=r.src,t=s.time();let pos;
-  if(r.mode==='stitch'){
-    const p=profile(s,r.dir);
-    if(!r.ref)r.ref=p;
-    const sh=shiftOf(r.ref,p),tot=r.base+sh;
-    if(Math.abs(sh)>=10){r.ref=p;r.base=tot}
-    const trav=-tot*r.scale; /* panning right or down counts as forward */
-    if(!r.found&&Math.abs(trav)>4){r.found=true;r.sign=trav>0?1:-1;if(r.sign<0){stage.scrollLeft=stage.scrollWidth;stage.scrollTop=stage.scrollHeight}}
-    pos=r.found?Math.min(r.L,Math.floor(trav*r.sign)):0;
-  }else pos=Math.min(r.L,Math.floor(t*r.rate));
-  if(pos>r.last)strip(r,pos-r.last);
-  if(s.ended()||pos>=r.L)finish(r);else s.next(()=>step(id));
-}
-function follow(r){
-  const h=r.dir==='h',k=h?out.clientWidth/out.width:out.clientHeight/out.height,view=h?stage.clientWidth:stage.clientHeight;
-  const to=r.sign>0?Math.max(0,r.last*k-view*.85):Math.max(0,(r.L-r.last)*k-view*.15);
-  if(h)stage.scrollLeft=to;else stage.scrollTop=to;
-}
-function finish(r){
-  if(r.done)return;
-  r.done=true;r.src.stop();setGo();
-  if(r.last===0){
-    say(r.mode==='stitch'?'No steady movement was found, so nothing was stitched. Move in one direction past something with detail, or switch to Time mode.':'Nothing was scanned yet. Let it run a little longer.');
-    return;
-  }
-  /* trim the unused part */
-  if(r.last<r.L){
-    const h=r.dir==='h',at=r.sign>0?0:r.L-r.last,tmp=document.createElement('canvas');
-    tmp.width=h?r.last:r.H;tmp.height=h?r.H:r.last;
-    tmp.getContext('2d').drawImage(out,h?-at:0,h?0:-at);
-    out.width=tmp.width;out.height=tmp.height;ctx.drawImage(tmp,0,0);
-    stage.scrollLeft=0;stage.scrollTop=0;
-  }
-  const id=r.id;
-  out.toBlob(b=>{
-    if(!b||!run||run.id!==id)return;
-    lastBlob=b;resultUrl=URL.createObjectURL(b);
-    result.onload=()=>{out.hidden=true;result.hidden=false};
-    result.src=resultUrl;$('save').disabled=false;
-  },'image/png');
-  say('Done: '+out.width+' × '+out.height+' px. '+(r.src===demoSrc?demoSrc.label:(r.last>=r.L?'The picture reached its longest size. ':'')+'Scroll the picture to see all of it.'));
-}
-
-/* ---------- controls ---------- */
-function syncSlit(){
-  const p=$('slit').value,d=$('dir').value;
-  $('slitOut').textContent=p+'%';slitline.className=d;
-  slitline.style.left=d==='h'?p+'%':'';slitline.style.top=d==='v'?p+'%':'';
-}
-function syncPps(){const st=$('mode').value==='stitch';$('pps').disabled=st;$('ppsOut').textContent=st?'set by camera movement':$('pps').value+' px per second'}
-$('mode').addEventListener('change',()=>{syncPps();start()});
-$('slit').addEventListener('input',syncSlit);
-$('pps').addEventListener('input',syncPps);
-$('pps').addEventListener('change',start);
-$('dir').addEventListener('change',()=>{syncSlit();start()});
-$('again').addEventListener('click',()=>{if(src===liveSrc&&!stream)goLive();else start()});
-async function goLive(){
-  if(run&&run.src)run.src.stop();
-  runId++;run=null;
-  try{vid.pause();if(vidUrl){URL.revokeObjectURL(vidUrl);vidUrl=null}await openCamera();liveSrc.w=vid.videoWidth;liveSrc.h=vid.videoHeight;src=liveSrc;start()}
-  catch(e){
-    stopCamera();setGo();
-    say(e&&e.message==='nocam'?'This browser cannot open the camera here. Open the page over https in Safari or Chrome.':'The camera could not be opened. Allow camera access for this page, then press <b>Scan with camera</b> again.');
-  }
-}
-$('go').addEventListener('click',()=>{if(run&&!run.done&&run.src.live)finish(run);else goLive()});
-
-function loadFile(f){
+function openClip(f){
   if(!f)return;
-  if(run&&run.src)run.src.stop();
-  runId++;run=null;stopCamera();setGo();
+  wanted++;closeCamera();
   if(vidUrl)URL.revokeObjectURL(vidUrl);
   vidUrl=URL.createObjectURL(f);
-  say('Opening the clip…');
   vid.onloadedmetadata=()=>{
-    if(!vid.videoWidth){say('This file has no picture to scan. Try a different clip.');return}
-    vidSrc.w=vid.videoWidth;vidSrc.h=vid.videoHeight;
-    vidSrc.dur=isFinite(vid.duration)&&vid.duration>0?vid.duration:15;
-    vidSrc.label='Your clip, '+vidSrc.dur.toFixed(1)+' s.';
-    demo.hidden=true;vid.hidden=false;src=vidSrc;start();
+    if(!vid.videoWidth){problem('This file has no picture to scan. Try a different clip.');return}
+    vid.loop=true;vid.play().catch(()=>{});useSource(clip);
   };
-  vid.onerror=()=>say('This video could not be read. Try a different clip; MP4 or MOV works best.');
+  vid.onerror=()=>problem('This video could not be read. Try a different clip; MP4 or MOV works best.');
   vid.src=vidUrl;vid.load();
 }
-for(const id of['pick'])$(id).addEventListener('change',e=>{loadFile(e.target.files[0]);e.target.value=''});
-
-$('save').addEventListener('click',async()=>{
-  if(!lastBlob)return;
-  const file=new File([lastBlob],'slit-scan-'+Date.now()+'.png',{type:'image/png'});
-  if(navigator.canShare&&navigator.canShare({files:[file]})){
-    try{await navigator.share({files:[file]});return}catch(e){if(e&&e.name==='AbortError')return}
-  }
-  const a=document.createElement('a');a.href=resultUrl;a.download=file.name;document.body.appendChild(a);a.click();a.remove();
+function useSource(s){
+  if(run&&run.out)drop(run.out);
+  run=null;src=s;fresh=false;track.reset();seen=null;lastT=0;slitOld=null;watchFrames();
+  setState('ready');
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){endStroke();return}
+  if(!src||src.kind==='demo')return;
+  if(src.kind==='cam'){
+    if(stream&&stream.getTracks().some(t=>t.readyState==='ended'))openCamera();
+    else{vid.play().catch(()=>{});keepAwake()}
+  }else if(!vid.ended)vid.play().catch(()=>{});
 });
+
+/* ---------- following the scene ----------
+   Compares each frame with a reference frame at three sizes, coarse to fine,
+   and keeps the total distance the scene has moved, in source pixels. */
+const track=(function(){
+  const cv=mk(1,1),c=cv.getContext('2d',{willReadFrequently:true});
+  let ref=null,base={x:0,y:0},tot={x:0,y:0};
+  const half=a=>{
+    const w=a.w>>1,h=a.h>>1,g=new Float32Array(w*h),s=a.g,W=a.w;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*2*W+x*2;g[y*w+x]=(s[i]+s[i+1]+s[i+W]+s[i+W+1])/4}
+    return{g,w,h};
+  };
+  function grab(s){
+    const tall=s.h>s.w,w=tall?144:256,h=tall?256:144;
+    if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+    c.drawImage(s.el,0,0,w,h);
+    const d=c.getImageData(0,0,w,h).data,n=w*h,g=new Float32Array(n);let m=0;
+    for(let i=0,j=0;i<n;i++,j+=4)m+=g[i]=d[j]*.3+d[j+1]*.59+d[j+2]*.11;
+    m/=n;for(let i=0;i<n;i++)g[i]-=m; /* so a change in exposure is not read as movement */
+    const f={g,w,h},f1=half(f);
+    return[half(f1),f1,f];
+  }
+  function diff(a,b,dx,dy,st){ /* how badly b(x,y) matches a(x-dx,y-dy) */
+    const w=a.w,h=a.h,p=a.g,q=b.g,x0=Math.max(0,dx),x1=w+Math.min(0,dx),y0=Math.max(0,dy),y1=h+Math.min(0,dy);let e=0,n=0;
+    for(let y=y0;y<y1;y+=st){const o=y*w,k=(y-dy)*w-dx;for(let x=x0;x<x1;x+=st){e+=Math.abs(q[o+x]-p[k+x]);n++}}
+    return e/n;
+  }
+  function search(a,b,cx,cy,r,st,px,py){ /* px, py: how much each axis resists movement when the match is unclear */
+    let bx=cx,by=cy,be=Infinity;
+    for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++){
+      const e=diff(a,b,x,y,st)+px*Math.abs(x)+py*Math.abs(y);if(e<be){be=e;bx=x;by=y}
+    }
+    return[bx,by,be];
+  }
+  const R=10,vertex=(l,m,r)=>{const den=l-2*m+r;return den>0?clamp(.5*(l-r)/den,-.5,.5):0};
+  return{
+    lost:false,
+    reset(){ref=null;base={x:0,y:0};tot={x:0,y:0};this.lost=false},
+    cut(){ref=null;base=tot},
+    step(s,along){ /* along: 'h' or 'v' once a scan has picked its direction */
+      const f=grab(s),px=along==='v'?.4:.02,py=along==='h'?.4:.02;
+      if(!ref||ref[2].w!==f[2].w){ref=f;base=tot;return tot}
+      let[x,y]=search(ref[0],f[0],0,0,R,1,px,py);
+      this.lost=Math.abs(x)===R||Math.abs(y)===R;
+      [x,y]=search(ref[1],f[1],x*2,y*2,1,1,along==='v'?.2:0,along==='h'?.2:0);
+      const a=ref[2],b=f[2];let e;
+      [x,y]=search(a,b,x*2,y*2,2,2,along==='v'?.1:0,along==='h'?.1:0);e=diff(a,b,x,y,2);
+      let sx=x,sy=y;
+      if(diff(a,b,0,0,2)<=e*1.01+.01)sx=sy=0;
+      else{sx+=vertex(diff(a,b,x-1,y,2),e,diff(a,b,x+1,y,2));sy+=vertex(diff(a,b,x,y-1,2),e,diff(a,b,x,y+1,2))}
+      tot={x:base.x+sx*s.w/a.w,y:base.y+sy*s.h/a.h};
+      if(Math.abs(x)>=10||Math.abs(y)>=10){ref=f;base=tot}
+      return tot;
+    }};
+})();
+
+/* ---------- scan: lines laid side by side ---------- */
+let run=null;
+const slit={dir:'h',at:.5};              /* h: upright line, picture grows sideways. v: flat line, grows downwards */
+function openStrip(r,dir){
+  const cross=dir==='h'?src.h:src.w;
+  r.dir=dir;r.K=Math.min(1,MAX_CROSS/cross);r.H=Math.max(1,Math.round(cross*r.K));r.L=r.max;
+  r.out=mk(dir==='h'?r.L:r.H,dir==='h'?r.H:r.L);r.ctx=r.out.getContext('2d');
+}
+function newRun(max){return{kind,dir:null,sign:1,last:0,pos:0,t:null,max,out:null,wait:false}}
+function beginScan(){
+  const r=run=newRun(MAX_LEN);track.reset();
+  if(kind==='slit')openStrip(r,slit.dir);
+  if(src.kind==='clip'){
+    const go=()=>{r.wait=false};
+    r.t=0;r.wait=true;vid.loop=false;
+    vid.addEventListener('seeked',go,{once:true});setTimeout(go,1000);
+    vid.currentTime=0;vid.play().catch(()=>{});
+  }
+  setState('scanning');
+}
+function lay(r,n){
+  const s=src,p=r.kind==='slit'?slit.at:.5,at=r.sign>0?r.last:r.L-r.last-n;
+  if(r.dir==='h'){
+    const sw=clamp(Math.round(n/r.K),1,s.w),sx=clamp(Math.round(p*s.w-sw/2),0,s.w-sw);
+    r.ctx.drawImage(s.el,sx,0,sw,s.h,at,0,n,r.H);
+  }else{
+    const sh=clamp(Math.round(n/r.K),1,s.h),sy=clamp(Math.round(p*s.h-sh/2),0,s.h-sh);
+    r.ctx.drawImage(s.el,0,sy,s.w,sh,0,at,r.H,n);
+  }
+  r.last+=n;
+}
+function scanStep(end){
+  const r=run,s=src;
+  if(!r||r.wait)return;
+  if(r.kind==='slit'){
+    const t=seconds(),isClip=s.kind==='clip',dt=r.t===null?0:clamp(t-r.t,0,isClip?1e6:.25);
+    r.t=t;r.pos+=dt*(isClip?Math.min(dials.scan.value,r.L/vid.duration||1e6):dials.scan.value);
+  }else{
+    const m=track.step(s,r.dir);
+    if(!r.dir){ /* the first clear movement decides which way the picture grows */
+      const ax=Math.abs(m.x),ay=Math.abs(m.y),big=Math.max(ax,ay),side=Math.min(s.w,s.h);
+      if(big>side*.15||(big>side*.04&&big>2*Math.min(ax,ay))){
+        openStrip(r,ax>ay?'h':'v');r.sign=(ax>ay?m.x:m.y)<0?1:-1;help();
+      }
+    }
+    if(r.dir)r.pos=-(r.dir==='h'?m.x:m.y)*r.sign*r.K;
+    if(track.lost)tooFast();
+  }
+  if(r.dir){const to=Math.min(r.L,Math.floor(r.pos+1e-6));if(to>r.last)lay(r,to-r.last)}
+  if(end||(r.dir&&r.last>=r.L))endScan();
+}
+function endScan(){
+  const r=run;run=null;
+  if(src.kind==='clip'){vid.loop=true;vid.play().catch(()=>{})}
+  if(!r||!r.last){
+    setState('ready');
+    say(r&&r.kind==='stitch'?'No steady movement was found. Move in one direction past something with detail.':'Nothing was scanned yet. Let it run a little longer.');
+    return;
+  }
+  const h=r.dir==='h',at=r.sign>0?0:r.L-r.last,cut=mk(h?r.last:r.H,h?r.H:r.last);
+  cut.getContext('2d').drawImage(r.out,h?-at:0,h?0:-at);drop(r.out);
+  showResult(cut,r.dir);
+}
 /* frame callbacks stop with the last frame, so the end of a clip needs its own signal */
-vid.addEventListener('ended',()=>{if(run&&!run.done&&run.src===vidSrc)step(run.id)});
-syncSlit();syncPps();src=demoSrc;start();
+vid.addEventListener('ended',()=>{if(run&&src.kind==='clip'){run.wait=false;scanStep(true)}});
+
+/* ---------- paint: the board is made of square tiles, so it can grow any way the phone goes ---------- */
+const TILE=512,MAX_TILES=72,MAX_KEPT=48;
+const tiles=new Map(),tip=mk(128,128),layer=mk(1,1),lctx=layer.getContext('2d'),still=mk(1,1),stctx=still.getContext('2d');
+let V={x:0,y:0},R=2,bounds=null,undo=[],stroke=null,ptr=null,seen=null,lastT=0,full=false;
+const load={x:.5,y:.5};                  /* the spot in the view that fills the slit brush */
+let slitOld=null,slitNew=null;
+(function(){const c=tip.getContext('2d'),g=c.createRadialGradient(64,64,0,64,64,64);
+  g.addColorStop(0,'#fff');g.addColorStop(.72,'#fff');g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.fillRect(0,0,128,128)})();
+const coverScale=()=>Math.max(SW/src.w,SH/src.h);           /* css px per source px */
+const camScale=()=>coverScale()*R;                          /* board px per source px */
+const toBoard=(x,y)=>({x:V.x+(x-SW/2)*R,y:V.y+(y-SH/2)*R});
+function setScale(){if(!tiles.size&&src&&src.w)R=Math.min(clamp(1/coverScale(),2,3),Math.sqrt(4e6/(SW*SH)))}
+function tileAt(i,j){
+  const k=i+','+j;let t=tiles.get(k),made=false;
+  if(!t){
+    if(tiles.size>=MAX_TILES){full=true;return null}
+    t=mk(TILE,TILE);tiles.set(k,t);made=true;
+  }
+  if(stroke&&!stroke.kept.has(k)){
+    let old=null;
+    if(!made){old=mk(TILE,TILE);old.getContext('2d').drawImage(t,0,0)}
+    stroke.kept.set(k,old);
+  }
+  return t.getContext('2d');
+}
+function eachTile(x0,y0,x1,y1,fn){
+  for(let j=Math.floor(y0/TILE);j<=Math.floor(y1/TILE);j++)for(let i=Math.floor(x0/TILE);i<=Math.floor(x1/TILE);i++){
+    const c=tileAt(i,j);if(c)fn(c,i*TILE,j*TILE);
+  }
+  bounds=bounds?{x0:Math.min(bounds.x0,x0),y0:Math.min(bounds.y0,y0),x1:Math.max(bounds.x1,x1),y1:Math.max(bounds.y1,y1)}:{x0,y0,x1,y1};
+}
+function wipe(){
+  tiles.forEach(drop);tiles.clear();undo.forEach(u=>u.kept.forEach(drop));undo=[];
+  bounds=null;stroke=null;full=false;V={x:0,y:0};setScale();
+}
+function takeBack(){
+  const u=undo.pop();if(!u)return;
+  u.kept.forEach((old,k)=>{drop(tiles.get(k));if(old)tiles.set(k,old);else tiles.delete(k)});
+  bounds=u.bounds;full=false;setScale();sync();help();
+}
+function endStroke(){
+  const st=stroke;if(st&&st.live)paintStroke();
+  ptr=stroke=null;if(!st)return;
+  if(!st.kept.size)return;
+  undo.push({kept:st.kept,bounds:st.before});
+  let n=0;undo.forEach(u=>u.kept.forEach(o=>{if(o)n++}));
+  while(n>MAX_KEPT&&undo.length>1)undo.shift().kept.forEach(o=>{if(o){n--;drop(o)}});
+  if(full)say('The painting is as large as it can get. Press Done to keep it.');
+  sync();
+}
+/* slit brush: the line is pulled along the finger, one moment after another */
+function fillSlit(c){
+  const s=src,len=Math.min(s.h,dials.paint.value*R/camScale()),x=c.getContext('2d');
+  x.drawImage(s.el,clamp(load.x*s.w-1,0,s.w-2),clamp(load.y*s.h-len/2,0,s.h-len),2,len,0,0,c.width,c.height);
+}
+function pull(st,pts){
+  const B=dials.paint.value*R,marks=[];let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for(const p of pts){
+    const dx=p.x-st.p.x,dy=p.y-st.p.y,d=Math.hypot(dx,dy);if(d<3)continue;
+    const to=Math.atan2(dy,dx);
+    if(st.ang===null){st.ang=to;st.flip=Math.cos(to)<-.01?-1:1} /* keeps the picture upright when pulling left */
+    let turn=to-st.ang;turn=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-d/(B*.3)));
+    const n=Math.ceil(d/3);
+    for(let i=1;i<=n;i++){
+      const f=i/n,x=st.p.x+dx*f,y=st.p.y+dy*f;
+      marks.push([x,y,st.ang+turn*f,d/n+B/2*Math.abs(turn)/n+1.5]);
+      x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);
+    }
+    st.ang+=turn;st.p=p;
+  }
+  if(!marks.length)return;
+  if(!slitNew)slitNew=mk(2,680);
+  if(!slitOld){slitOld=mk(2,680);fillSlit(slitOld)}
+  fillSlit(slitNew);
+  const m=B/2+4;
+  eachTile(x0-m,y0-m,x1+m,y1+m,(c,tx,ty)=>{
+    marks.forEach(([x,y,a,w],i)=>{
+      const far=m+w;if(x+far<tx||y+far<ty||x-far>tx+TILE||y-far>ty+TILE)return;
+      const cs=Math.cos(a),sn=Math.sin(a);
+      c.setTransform(cs,sn,-sn*st.flip,cs*st.flip,x-tx,y-ty);
+      c.globalAlpha=1;c.drawImage(slitOld,-w,-B/2,w+.5,B);
+      c.globalAlpha=(i+1)/marks.length;c.drawImage(slitNew,-w,-B/2,w+.5,B);
+    });
+    c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;
+  });
+  [slitOld,slitNew]=[slitNew,slitOld];
+}
+/* stitch brush: rubs in what the camera sees at that place in the world */
+function rub(a,b){
+  const B=dials.paint.value*R,r=B/2,x0=Math.floor(Math.min(a.x,b.x)-r),y0=Math.floor(Math.min(a.y,b.y)-r),
+    w=Math.ceil(Math.max(a.x,b.x)+r)-x0,h=Math.ceil(Math.max(a.y,b.y)+r)-y0,c=camScale();
+  if(layer.width<w||layer.height<h){layer.width=Math.max(layer.width,w);layer.height=Math.max(layer.height,h)}
+  lctx.globalCompositeOperation='source-over';lctx.clearRect(0,0,layer.width,layer.height);
+  const d=Math.hypot(b.x-a.x,b.y-a.y),n=Math.max(1,Math.ceil(d/(r*.25)));
+  for(let i=0;i<=n;i++)lctx.drawImage(tip,a.x+(b.x-a.x)*i/n-r-x0,a.y+(b.y-a.y)*i/n-r-y0,B,B);
+  lctx.globalCompositeOperation='source-in';
+  lctx.drawImage(still,V.x-src.w*c/2-x0,V.y-src.h*c/2-y0,src.w*c,src.h*c);
+  eachTile(x0,y0,x0+w,y0+h,(t,tx,ty)=>t.drawImage(layer,0,0,w,h,x0-tx,y0-ty,w,h));
+}
+function follow(){ /* stitch brush: the board moves with the world */
+  const s=src;
+  if(s.kind==='clip'){const t=vid.currentTime;if(t<lastT)track.cut();lastT=t}
+  const m=track.step(s),c=camScale();
+  if(seen){V.x-=(m.x-seen.x)*c;V.y-=(m.y-seen.y)*c}
+  seen=m;
+  if(still.width!==s.w||still.height!==s.h){still.width=s.w;still.height=s.h}
+  stctx.drawImage(s.el,0,0);
+  if(track.lost)tooFast();
+}
+function paintStroke(){
+  const st=stroke;
+  if(st.kind==='slit'){
+    if(st.live&&st.pts.length){const p=st.pts;st.pts=[];pull(st,p.map(q=>toBoard(q.x,q.y)))}
+  }else if(ptr&&seen){
+    const p=toBoard(ptr.x,ptr.y);
+    if(!st.p||Math.hypot(p.x-st.p.x,p.y-st.p.y)>=1){rub(st.p||p,p);st.p=p}
+  }
+}
+function finishPainting(){
+  if(!bounds)return;
+  const pad=24,x0=Math.floor(bounds.x0)-pad,y0=Math.floor(bounds.y0)-pad,w=Math.ceil(bounds.x1)+pad-x0,h=Math.ceil(bounds.y1)+pad-y0;
+  const k=Math.min(1,Math.sqrt(MAX_AREA/(w*h)),MAX_LEN/w,MAX_LEN/h),cv=mk(Math.round(w*k),Math.round(h*k)),c=cv.getContext('2d');
+  c.fillStyle='#000';c.fillRect(0,0,cv.width,cv.height);
+  eachDrawn((t,x,y)=>{
+    const l=Math.round((x-x0)*k),u=Math.round((y-y0)*k);
+    c.drawImage(t,l,u,Math.round((x+TILE-x0)*k)-l,Math.round((y+TILE-y0)*k)-u);
+  });
+  showResult(cv,'fit');
+}
+function eachDrawn(fn){tiles.forEach((t,k)=>{const[i,j]=k.split(',');fn(t,i*TILE,j*TILE)})}
+
+/* ---------- drawing the screen ---------- */
+function fitRect(){
+  const k=(state==='start'?Math.max:Math.min)(SW/src.w,SH/src.h),w=src.w*k,h=src.h*k;
+  return{x:(SW-w)/2,y:(SH-h)/2,w,h};
+}
+function line(x0,y0,x1,y1,a=1){
+  vc.globalAlpha=a;vc.strokeStyle=CORAL;vc.lineWidth=2;vc.shadowColor=CORAL;vc.shadowBlur=6*D;
+  vc.beginPath();vc.moveTo(x0,y0);vc.lineTo(x1,y1);vc.stroke();vc.shadowBlur=0;vc.globalAlpha=1;
+}
+function renderScan(){
+  const F=fitRect(),r=run,mid=kind==='stitch'&&state!=='start',at=mid?.5:slit.at,dir=r&&r.dir||(mid?null:slit.dir);
+  vc.drawImage(src.el,F.x,F.y,F.w,F.h);
+  if(!dir){
+    const a=r?.35:.7;line(F.x+F.w/2,F.y,F.x+F.w/2,F.y+F.h,a);line(F.x,F.y+F.h/2,F.x+F.w,F.y+F.h/2,a);return;
+  }
+  const h=dir==='h',p=h?F.x+at*F.w:F.y+at*F.h;
+  if(r&&r.last){ /* the finished part leaves the slit and slides away from it */
+    const k=(h?F.h:F.w)/r.H,room=r.sign>0?p:(h?SW:SH)-p,n=Math.min(r.last,Math.ceil(room/k)),len=n*k;
+    const s0=r.sign>0?r.last-n:r.L-r.last,d0=r.sign>0?p-len:p;
+    vc.fillStyle='rgba(13,15,18,.6)';
+    if(h){vc.fillRect(r.sign>0?0:p,0,room,SH);vc.drawImage(r.out,s0,0,n,r.H,d0,F.y,len,F.h)}
+    else{vc.fillRect(0,r.sign>0?0:p,SW,room);vc.drawImage(r.out,0,s0,r.H,n,F.x,d0,F.w,len)}
+  }
+  if(h)line(p,F.y,p,F.y+F.h);else line(F.x,p,F.x+F.w,p);
+}
+function renderPaint(){
+  const k=coverScale(),w=src.w*k,h=src.h*k,x=(SW-w)/2,y=(SH-h)/2,st=kind==='stitch';
+  vc.globalAlpha=.42;vc.drawImage(st&&seen?still:src.el,x,y,w,h);vc.globalAlpha=1;
+  vc.setTransform(1,0,0,1,0,0);
+  const px=v=>Math.round(((v-V.x)/R+SW/2)*D),py=v=>Math.round(((v-V.y)/R+SH/2)*D);
+  eachDrawn((t,tx,ty)=>{
+    const l=px(tx),u=py(ty),r=px(tx+TILE),b=py(ty+TILE);
+    if(r>0&&b>0&&l<view.width&&u<view.height)vc.drawImage(t,l,u,r-l,b-u);
+  });
+  vc.setTransform(D,0,0,D,0,0);
+  const B=dials.paint.value;
+  if(st){
+    if(ptr||dialing){vc.strokeStyle=CORAL;vc.lineWidth=2;vc.beginPath();vc.arc(ptr?ptr.x:SW/2,ptr?ptr.y:SH/2,B/2,0,7);vc.stroke()}
+  }else{
+    const len=Math.min(B,h),cx=x+load.x*w,cy=clamp(y+load.y*h,y+len/2,y+h-len/2);
+    line(cx,cy-len/2,cx,cy+len/2,stroke&&stroke.live?.45:1);
+  }
+}
+let dirty=true,dialing=false;
+function tick(){
+  requestAnimationFrame(tick);
+  if(!src||state==='result')return;
+  if(src.kind==='demo'){
+    if(calm){if(!dirty)return}
+    else{const t=performance.now()/1000;drawDemo(t);if(run.last>=run.L){drop(run.out);run=newRun(4000);openStrip(run,'h')}scanStep()}
+  }else{
+    if(vid.readyState<2||!src.w)return;
+    const now=fresh||!vid.requestVideoFrameCallback;fresh=false;
+    if(now&&run)scanStep();
+    else if(now&&mode==='paint'&&kind==='stitch')follow();
+    if(state==='result')return;
+    if(stroke)paintStroke();
+  }
+  dirty=false;
+  vc.setTransform(D,0,0,D,0,0);vc.fillStyle=INK;vc.fillRect(0,0,SW,SH);
+  if(mode==='paint'&&state!=='start')renderPaint();else renderScan();
+}
+new ResizeObserver(()=>{
+  const b=stage.getBoundingClientRect();SW=Math.max(1,b.width);SH=Math.max(1,b.height);D=Math.min(2,devicePixelRatio||1);
+  if(state==='result')return;
+  view.width=Math.round(SW*D);view.height=Math.round(SH*D);dirty=true;setScale();
+}).observe(stage);
+
+/* ---------- touching the view ---------- */
+function moveSlit(x,y){const F=fitRect();slit.at=clamp(slit.dir==='h'?(x-F.x)/F.w:(y-F.y)/F.h,.02,.98)}
+const spot=e=>{const b=view.getBoundingClientRect();return{x:e.clientX-b.left,y:e.clientY-b.top}};
+view.addEventListener('pointerdown',e=>{
+  if(ptr||e.button>0||!src||!src.w||(state!=='ready'&&state!=='scanning'))return;
+  const p=spot(e);
+  if(mode==='scan'){if(kind!=='slit')return;ptr={id:e.pointerId,...p};moveSlit(p.x,p.y)}
+  else{
+    ptr={id:e.pointerId,...p,sx:p.x,sy:p.y};slitOld=null;
+    stroke={kind,kept:new Map(),pts:[],p:kind==='slit'?toBoard(p.x,p.y):null,ang:null,flip:1,live:kind==='stitch',before:bounds&&{...bounds}};
+  }
+  try{view.setPointerCapture(e.pointerId)}catch(_){}
+});
+view.addEventListener('pointermove',e=>{
+  if(!ptr||e.pointerId!==ptr.id)return;
+  const p=spot(e);ptr.x=p.x;ptr.y=p.y;
+  if(!stroke){moveSlit(p.x,p.y);return}
+  if(stroke.kind==='slit'){
+    const all=e.getCoalescedEvents?e.getCoalescedEvents():[];
+    (all.length?all:[e]).forEach(q=>stroke.pts.push(spot(q)));
+    if(Math.hypot(p.x-ptr.sx,p.y-ptr.sy)>7)stroke.live=true;
+  }
+});
+function lift(e){
+  if(!ptr||e.pointerId!==ptr.id)return;
+  if(stroke&&!stroke.live&&e.type==='pointerup'){ /* a tap picks the spot that fills the brush */
+    const k=coverScale();
+    load.x=clamp((ptr.x-SW/2)/(src.w*k)+.5,0,1);load.y=clamp((ptr.y-SH/2)/(src.h*k)+.5,0,1);
+    stroke=null;
+  }
+  endStroke();
+}
+view.addEventListener('pointerup',lift);view.addEventListener('pointercancel',lift);
+view.addEventListener('keydown',e=>{
+  const d={ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1}[e.key];
+  if(d&&mode==='scan'&&kind==='slit'){e.preventDefault();slit.at=clamp(slit.at+d*.02,.02,.98)}
+});
+
+/* ---------- finished picture ---------- */
+let shot=0,blob=null,url=null,saved=false,sure=0;
+function showResult(cv,fit){
+  const id=++shot,size=cv.width+' × '+cv.height+' px';blob=null;saved=false;
+  setState('result');say('Finishing the picture…');
+  cv.toBlob(b=>{
+    drop(cv);if(id!==shot)return;
+    if(!b){leaveResult();say('The picture could not be finished. Try a shorter one.');return}
+    blob=b;url=URL.createObjectURL(b);
+    pic.onload=()=>{
+      result.className=fit;result.hidden=false;result.scrollLeft=result.scrollTop=0;
+      say(size+(result.scrollWidth>result.clientWidth+1||result.scrollHeight>result.clientHeight+1?'. Swipe to see all of it.':''));sync();
+    };
+    pic.src=url;
+  },'image/png');
+}
+function leaveResult(){
+  shot++;blob=null;result.hidden=true;pic.removeAttribute('src');if(url){URL.revokeObjectURL(url);url=null}
+  track.reset();seen=null;setState('ready');
+  view.width=Math.round(SW*D);view.height=Math.round(SH*D);
+}
+async function save(){
+  if(!blob)return;
+  const file=new File([blob],'slit-scan-'+Date.now()+'.png',{type:'image/png'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file]});saved=true;return}catch(e){if(e&&e.name==='AbortError')return}
+  }
+  const a=document.createElement('a');a.href=url;a.download=file.name;document.body.appendChild(a);a.click();a.remove();saved=true;
+}
+
+/* ---------- buttons, switches and help ---------- */
+const svg=d=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+d+'</svg>';
+const KEYS={
+  video:['Video',svg('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9.2v5.6l4.8-2.8z"/>')],
+  camera:['Camera',svg('<path d="M4 7.5h3.2L9 5h6l1.8 2.5H20a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 19.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5z"/><circle cx="12" cy="13" r="3.6"/>')],
+  turn:['Turn',svg('<path d="M20.5 12a8.5 8.5 0 1 1-8.5-8.5c2.4 0 4.6 1 6.2 2.6L20.5 8"/><path d="M20.5 3.5V8H16"/><path d="M12 8.5v7" stroke="#ff5a36"/>')],
+  undo:['Undo',svg('<path d="M8.5 5 4 9.5 8.5 14"/><path d="M4 9.5h10a5.5 5.5 0 0 1 0 11h-3"/>')],
+  fresh:['New',svg('<path d="M12 5v14M5 12h14"/>')],
+  more:['Continue',svg('<path d="M4 20c4 0 5-1.5 5-4a3 3 0 0 0-5-1.5M9.5 14.5 19 4.5l1.5 1.5-9.5 10"/>')],
+  scan:['Scan',''],stop:['Stop',''],
+  done:['Done',svg('<path d="m6 12.5 4 4 8-9"/>')],
+  save:['Save',svg('<path d="M12 5v10M7.5 11 12 15.5 16.5 11M6 19.5h12"/>')]};
+function key(el,act,off){
+  el.classList.toggle('off',!act);if(!act){el.dataset.act='';return}
+  if(el.dataset.act!==act){
+    el.dataset.act=act;const[name,icon]=KEYS[act];
+    el.innerHTML=(el.id==='main'?'<span class="ring"><span class="dot">'+icon+'</span></span>':icon)+'<span class="cap">'+name+'</span>';
+  }
+  el.disabled=!!off;
+}
+function sync(){
+  document.body.dataset.state=state;
+  const paint=mode==='paint',done=state==='result',busy=state==='scanning';
+  key($('left'),done?'fresh':busy?null:src&&src.kind==='clip'?'camera':'video');
+  key($('main'),done?'save':busy?'stop':paint?'done':'scan',done?!blob:paint&&!bounds);
+  key($('right'),done?(paint?'more':null):busy?null:paint?'undo':kind==='slit'?'turn':null,!done&&paint&&!undo.length);
+  const d=dials[mode],i=$('dialIn');
+  $('dial').classList.toggle('off',done||(!paint&&kind==='stitch'));
+  $('dialName').textContent=d.name;i.min=d.min;i.max=d.max;i.step=d.step;i.value=d.value;
+  $('start').hidden=state!=='start';
+}
+function setState(s){state=s;sync();help()}
+let sayId=0;
+function say(text){sayId++;$('hint').textContent=text}
+function help(){
+  if(state==='ready')say(mode==='scan'
+    ?(kind==='slit'?'Drag the line to where you want it, then press Scan.':'Press Scan, then move steadily in one direction.')
+    :(kind==='slit'?'Drag to pull the line into paint. Tap to fill the brush from another spot.':'Rub to paint in what you see. Move the phone to reach more.'));
+  else if(state==='scanning')say(run&&run.kind==='stitch'?(run.dir?'Stitching. Keep going the same way.':'Move steadily in one direction.'):'Scanning. Drag the line to bend the picture.');
+}
+let warned=0;
+function tooFast(){
+  if(performance.now()-warned<1500)return;warned=performance.now();
+  say('Too fast to follow. Move a little slower.');const id=sayId;setTimeout(()=>{if(id===sayId)help()},1500);
+}
+const DO={
+  video:()=>$('pick').click(),camera:openCamera,scan:()=>{if(src.w)beginScan()},stop:()=>{if(run)endScan()},done:finishPainting,save,undo:takeBack,
+  turn:()=>{slit.dir=slit.dir==='h'?'v':'h';slit.at=.5},
+  more:leaveResult,
+  fresh(){
+    const cap=$('left').querySelector('.cap');
+    if(!saved&&performance.now()-sure>2500){ /* an unsaved picture takes a second tap */
+      sure=performance.now();cap.textContent='Discard?';setTimeout(()=>{if(cap.isConnected)cap.textContent='New'},2500);return;
+    }
+    sure=0;cap.textContent='New';if(mode==='paint')wipe();leaveResult();
+  }};
+['left','main','right'].forEach(id=>$(id).addEventListener('click',()=>{const f=DO[$(id).dataset.act];if(f)f()}));
+$('openCam').addEventListener('click',openCamera);
+$('openVid').addEventListener('click',()=>$('pick').click());
+$('pick').addEventListener('change',e=>{openClip(e.target.files[0]);e.target.value=''});
+document.querySelectorAll('#picks input').forEach(i=>i.addEventListener('change',()=>{
+  if(i.name==='mode')mode=i.value;else kind=i.value;
+  endStroke();track.reset();seen=null;sync();help();
+}));
+$('dialIn').addEventListener('input',e=>{dials[mode].value=+e.target.value;dialing=true});
+$('dialIn').addEventListener('change',()=>{dialing=false});
+
+/* the opening screen scans a small generated scene */
+src=demo;run=newRun(4000);openStrip(run,'h');
+if(calm)for(let t=0;t<8;t+=1/60){drawDemo(t);lay(run,2)}
+sync();requestAnimationFrame(tick);
 })();
 </script>
 </body>
