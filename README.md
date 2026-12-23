@@ -9,13 +9,14 @@ Two switches choose what happens:
 |---|---|---|
 | **Scan** | One thin line from every moment, laid side by side. Moving things smear and stretch. | Width follows the camera, so a steady pass along a wall joins into one flat strip. It works out the direction by itself. |
 | **Paint** | Drag to pull the line into a ribbon; each part of the stroke is a later moment. Tap to fill the brush from another spot. | Rub in what the camera sees. The painting stays fixed to the world, so move the phone to reach more. |
+| **Area** | Circle a shape and the line sweeps across it, filling it moment by moment. It starts from the side where your finger started. | Circle a shape and it fills with what the camera sees there. Move the phone while circling to take in more than one screen. |
 
-Both brushes work on the same painting. Undo takes back one stroke, Done
+Paint and Area work on the same painting. Undo takes back one stroke or shape, Done
 finishes the picture, and Continue goes back to painting.
 
 ## Files
 
-- `index.html` – the app. Live camera, video import, scan, paint, save to Photos.
+- `index.html` – the app. Live camera, video import, scan, paint, area, save to Photos.
   This is the only file GitHub Pages needs.
 - `extras/clip-version.html` – the earlier version that scans a filmed clip
   only. Made for claude.ai; kept for reference, not needed on GitHub.
